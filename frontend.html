@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG 智能问答系统</title>
+    <style>
+        /* 页面整体样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 40px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #667eea;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 100px;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .answer-box {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+            display: none;
+        }
+
+        .answer-box.show {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .answer-label {
+            color: #667eea;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        .answer-text {
+            color: #333;
+            line-height: 1.8;
+            font-size: 16px;
+        }
+
+        .loading {
+            text-align: center;
+            color: #667eea;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .error {
+            color: #e74c3c;
+            margin-top: 20px;
+            display: none;
+            padding: 15px;
+            background: #ffe6e6;
+            border-radius: 10px;
+        }
+
+        .error.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 RAG 智能问答系统</h1>
+        <p class="subtitle">基于检索增强生成的PyTorch知识库问答</p>
+
+        <div class="input-group">
+            <textarea
+                id="questionInput"
+                placeholder="请输入您的问题，例如：什么是张量？如何防止梯度爆炸？"
+            ></textarea>
+        </div>
+
+        <button id="askButton" onclick="askQuestion()">🚀 提问</button>
+
+        <div class="loading" id="loading">
+            <p>🔍 正在思考中...</p>
+        </div>
+
+        <div class="error" id="error"></div>
+
+        <div class="answer-box" id="answerBox">
+            <div class="answer-label">💡 回答：</div>
+            <div class="answer-text" id="answerText"></div>
+        </div>
+    </div>
+
+    <script>
+        // 核心功能：发送问题到后端API
+        async function askQuestion() {
+            // 1. 获取用户输入
+            const question = document.getElementById('questionInput').value.trim();
+
+            // 2. 验证输入
+            if (!question) {
+                alert('请输入问题！');
+                return;
+            }
+
+            // 3. 显示加载状态
+            const button = document.getElementById('askButton');
+            const loading = document.getElementById('loading');
+            const answerBox = document.getElementById('answerBox');
+            const errorBox = document.getElementById('error');
+
+            button.disabled = true;
+            button.textContent = '思考中...';
+            loading.classList.add('show');
+            answerBox.classList.remove('show');
+            errorBox.classList.remove('show');
+
+            try {
+                // 4. 发送HTTP GET请求到FastAPI后端，${encodeURIComponent(question)}把特殊字符转化为URL安全格式
+                const response = await fetch(`http://localhost:8000/ask?query=${encodeURIComponent(question)}`);
+
+                // 5. 检查响应状态
+                if (!response.ok) {
+                    throw new Error(`HTTP错误: ${response.status}`);
+                }
+
+                // 6. 解析JSON响应
+                const data = await response.json();
+
+                // 7. 检查是否有错误
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                // 8. 显示答案
+                document.getElementById('answerText').textContent = data.answer;
+                answerBox.classList.add('show');
+
+            } catch (error) {
+                // 9. 错误处理
+                errorBox.textContent = `❌ 错误：${error.message}`;
+                errorBox.classList.add('show');
+                console.error('请求失败:', error);
+            } finally {
+                // 10. 恢复按钮状态
+                button.disabled = false;
+                button.textContent = '🚀 提问';
+                loading.classList.remove('show');
+            }
+        }
+
+        // 支持回车键提问
+        document.getElementById('questionInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                askQuestion();
+            }
+        });
+    </script>
+</body>
+</html>

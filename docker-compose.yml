@@ -1,0 +1,38 @@
+version: '3.8'
+
+#服务并行执行处理
+services:
+  # 服务名
+  rag-api:
+    # 从当前目录的Dockerfile构建
+    build: .
+    container_name: rag-container
+    # 端口映射
+    ports:
+      - "8000:8000"
+    # 环境变量
+    environment:
+      #定义环境，使用宿主机的ollama
+#      - OLLAMA_HOST=http://host.docker.internal:11434
+      - OLLAMA_HOST=http://ollama:11434  # ← 改这里！用服务名ollama服务的ollama
+    restart: unless-stopped
+    #此前已经完成了dockerfile内的run命令。
+    # 依赖关系（先启动ollama），先运行ollama服务，然后继续执行dockerfile的cmd命令。
+    depends_on:
+      - ollama
+
+  ollama:
+    # 使用官方镜像
+    image: ollama/ollama:latest
+    container_name: ollama-service
+    ports:
+      - "11434:11434"
+    # 数据持久化
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+#保存Ollama的模型数据
+#即使删除容器，模型还在
+volumes:
+  ollama-data:
